@@ -1,70 +1,99 @@
-[tool.poetry]
+[project]
 name = "inspectds"
 version = "0.5.0"
 description = ""
-authors = ["Panos Mavrogiorgos <pmav99@gmail.com>"]
+authors = [{ name = "Panos Mavrogiorgos", email = "pmav99@gmail.com" }]
 license = "Unlicense"
 readme = "README.md"
-repository = "https://github.com/pmav99/inspectds.git"
+requires-python = ">=3.11,<4.0"
 classifiers = [
     "Development Status :: 4 - Beta",
     "Environment :: Console",
     "Intended Audience :: Developers",
     "Intended Audience :: Science/Research",
-    "License :: OSI Approved :: The Unlicense (Unlicense)",
     "Natural Language :: English",
     "Operating System :: OS Independent",
     "Topic :: Scientific/Engineering",
     "Topic :: Utilities",
 ]
+dependencies = [
+    "netcdf4",
+    "rioxarray",
+    "typer>=0.12.0",
+    "xarray",
+    "zarr>=2.8",
+]
 
-[tool.poetry.scripts]
+[project.urls]
+Repository = "https://github.com/pmav99/inspectds.git"
+
+[project.scripts]
 inspectds = "inspectds.cli:app"
 
-[tool.poetry.dependencies]
-python = ">=3.11,<4.0"
-cfgrib = { version = ">=0.9", optional = true }
-icechunk = { version = "*", optional = true }
-netcdf4 = "*"
-rioxarray = "*"
-typer = {version = ">=0.12.0"}
-xarray = "*"
-xarray-selafin = {version = "*", optional = true}
-zarr = ">=2.8"
-
-[tool.poetry.extras]
-grib = ["cfgrib"]
+[project.optional-dependencies]
+grib = ["cfgrib>=0.9"]
 selafin = ["xarray-selafin"]
 icechunk = ["icechunk"]
-all = ["cfgrib", "xarray-selafin", "icechunk"]
+all = ["cfgrib>=0.9", "xarray-selafin", "icechunk"]
 
-[tool.poetry.group.dev.dependencies]
-covdefaults = "*"
-mypy = ">=1"
-pytest = "*"
-ipython = "*"
-virtualizarr = "*"
-h5py = "*"
+[dependency-groups]
+dev = [
+    "covdefaults",
+    "mypy>=1",
+    "pytest",
+    "ipython",
+    "virtualizarr",
+    "h5py",
+]
 
 [build-system]
-requires = ["poetry-core"]
-build-backend = "poetry.core.masonry.api"
+requires = ["hatchling"]
+build-backend = "hatchling.build"
 
-[tool.conda-lock]
-channels = [
-    'conda-forge',
-]
+[tool.pixi.workspace]
+channels = ["conda-forge"]
 platforms = [
-    'linux-64',
-    'osx-64',
+    "linux-64",
+    "osx-64",
+    # Use ARM64 wheels for pyproj (macOS 14+) and netCDF4 (macOS 15+).
+    { name = "osx-arm64-macos-15", subdir = "osx-arm64", macos = "15.0" },
 ]
 
-[tool.conda-lock.dependencies]
-eccodes = "*"
+[tool.pixi.dependencies]
+eccodes = "*"  # needed by cfgrib
+
+[tool.pixi.pypi-dependencies]
+inspectds = { path = ".", editable = true }
+
+[tool.pixi.feature.py311.dependencies]
+python = "3.11.*"
+
+[tool.pixi.feature.py312.dependencies]
+python = "3.12.*"
+
+[tool.pixi.feature.py313.dependencies]
+python = "3.13.*"
+
+[tool.pixi.feature.py314.dependencies]
+python = "3.14.*"
+
+[tool.pixi.feature.py315.dependencies]
+python = "3.15.*"
+
+[tool.pixi.environments]
+default = { features = ["all", "dev"] }
+py311 = { features = ["all", "dev", "py311"] }
+py312 = { features = ["all", "dev", "py312"] }
+py313 = { features = ["all", "dev", "py313"] }
+py314 = { features = ["all", "dev", "py314"] }
+py315 = { features = ["all", "dev", "py315"] }
+
+[tool.pixi.tasks]
+test = "python -m pytest -vl --durations=10"
+mypy = "mypy inspectds"
 
 [tool.black]
 line-length = 108
-target-version = ['py39']
 
 [tool.pytest.ini_options]
 addopts = "-ra --verbose --showlocals --tb=short"
@@ -103,8 +132,9 @@ module = "tests.*"
 disallow_untyped_defs = true
 
 [tool.ruff]
-target-version = "py39"
 line-length = 108
+
+[tool.ruff.lint]
 select = [
     "E",  # pycodestyle
     "F",  # pyflakes

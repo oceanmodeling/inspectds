@@ -172,8 +172,7 @@ $ inspectds --help
 ## Development
 
 ```
-mamba env create --file ci/py3.11.yml --name inspectds_dev
-conda activate inspectds_dev
-make init
-make test
+pixi install
+pixi run test
+pixi run mypy
 ```
