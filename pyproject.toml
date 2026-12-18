@@ -1,6 +1,6 @@
 [project]
 name = "inspectds"
-version = "0.5.0"
+version = "0.6.0"
 description = ""
 authors = [{ name = "Panos Mavrogiorgos", email = "pmav99@gmail.com" }]
 license = "Unlicense"
