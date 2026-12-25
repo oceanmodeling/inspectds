@@ -1,3 +1,4 @@
+import gc
 import pathlib
 
 import numpy as np
@@ -118,6 +119,32 @@ def test_cli(path: pathlib.Path) -> None:
     assert result.exit_code == 0
     assert "Dimensions" in result.stdout
     assert "attributes" not in result.stdout
+
+
+def test_geotiff_is_closed(tmp_path: pathlib.Path, recwarn: pytest.WarningsRecorder) -> None:
+    import rasterio
+    from rasterio.transform import from_origin
+
+    path = tmp_path / "sample.tif"
+    with rasterio.open(
+        path,
+        "w",
+        driver="GTiff",
+        width=2,
+        height=2,
+        count=1,
+        dtype="uint8",
+        transform=from_origin(10, 20, 1, 1),
+    ) as raster:
+        raster.write(np.zeros((2, 2), dtype="uint8"), 1)
+
+    with xr.set_options(warn_for_unclosed_files=True):
+        result = runner.invoke(app, [str(path)])
+        gc.collect()
+
+    assert result.exit_code == 0
+    assert "band_data" in result.stdout
+    assert not any(path.name in str(w.message) and "not already closed" in str(w.message) for w in recwarn)
 
 
 @pytest.mark.parametrize(

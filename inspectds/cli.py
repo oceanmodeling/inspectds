@@ -278,7 +278,6 @@ def inspect_dataset(
     default_open_kwargs = {
         "filename_or_obj": filename_or_obj,
         "mask_and_scale": mask_and_scale,
-        "drop_variables": drop_variables,
     }
     dataset_type_open_kwargs = get_kwargs(dataset_type=dataset_type)
     open_kwargs: abc.Mapping[str, Any] = default_open_kwargs | dataset_type_open_kwargs
@@ -291,7 +290,8 @@ def inspect_dataset(
         )
         while True:
             try:
-                ds = xr.open_dataset(**open_kwargs)
+                # Even an empty drop list makes rioxarray lose the close callback.
+                ds = xr.open_dataset(**open_kwargs, drop_variables=drop_variables or None)
             except Exception as exc:
                 if "already exists as a scalar variable" in str(exc):
                     to_be_dropped = str(exc).split("'")[-2]
@@ -303,22 +303,23 @@ def inspect_dataset(
             else:
                 break
 
-        # Make sure that all the coordinates are loaded
-        for coord in ds.coords:
-            ds[coord].load()
+        with ds:
+            # Make sure that all the coordinates are loaded
+            for coord in ds.coords:
+                ds[coord].load()
 
-        if load:
-            ds = ds.load()
+            if load:
+                ds.load()
 
-    if full:
-        dimensions = coordinates = variables = variable_attributes = global_attributes = True
+            if full:
+                dimensions = coordinates = variables = variable_attributes = global_attributes = True
 
-    echo_dataset(
-        ds=ds,
-        dimensions=dimensions,
-        coordinates=coordinates,
-        variables=variables,
-        variable_attributes=variable_attributes,
-        global_attributes=global_attributes,
-    )
+            echo_dataset(
+                ds=ds,
+                dimensions=dimensions,
+                coordinates=coordinates,
+                variables=variables,
+                variable_attributes=variable_attributes,
+                global_attributes=global_attributes,
+            )
     return 0
