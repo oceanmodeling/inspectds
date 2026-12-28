@@ -121,6 +121,44 @@ def test_cli(path: pathlib.Path) -> None:
     assert "attributes" not in result.stdout
 
 
+@pytest.fixture
+def two_variables(tmp_path: pathlib.Path) -> pathlib.Path:
+    path = tmp_path / "variables.nc"
+    xr.Dataset({"temp": ("x", [11, 12]), "rh": ("x", [21, 22])}).to_netcdf(path, engine="netcdf4")
+    return path
+
+
+@pytest.mark.parametrize(
+    ("options", "loads_temp", "loads_rh"),
+    [
+        ([], False, False),
+        (["--load"], True, True),
+        (["--load", "temp"], True, False),
+        (["--load", "rh", "temp"], True, True),
+    ],
+)
+def test_load_variables(
+    two_variables: pathlib.Path, options: list[str], loads_temp: bool, loads_rh: bool
+) -> None:
+    result = runner.invoke(app, [str(two_variables), *options])
+    assert result.exit_code == 0, result.output
+    assert "temp " in result.stdout and "rh " in result.stdout
+    assert ("11 12" in result.stdout) == loads_temp
+    assert ("21 22" in result.stdout) == loads_rh
+
+
+def test_load_unknown_variable(two_variables: pathlib.Path) -> None:
+    result = runner.invoke(app, [str(two_variables), "--load", "temp", "wind"])
+    assert result.exit_code == 2
+    assert "Unknown variable: wind" in result.output
+
+
+def test_variable_names_require_load(two_variables: pathlib.Path) -> None:
+    result = runner.invoke(app, [str(two_variables), "temp"])
+    assert result.exit_code == 2
+    assert "Variable names require --load" in result.output
+
+
 def test_geotiff_is_closed(tmp_path: pathlib.Path, recwarn: pytest.WarningsRecorder) -> None:
     import rasterio
     from rasterio.transform import from_origin

@@ -67,6 +67,19 @@ Data variables:
     rh       (time, lat, lon) float32 ...
 ```
 
+By default, coordinates are loaded but data variables stay on disk. To inspect
+values without reading every data variable, put the variable names after the
+dataset path and enable `--load`:
+
+```sh
+inspectds tests/data/example_1.nc --load temp
+inspectds tests/data/example_1.nc --load temp rh
+```
+
+Unselected data variables still appear as metadata. A bare `--load` keeps
+its original behavior and reads the entire dataset. Each selected variable is
+loaded in full; only request data that fits in memory.
+
 ### Zarr
 
 ```
