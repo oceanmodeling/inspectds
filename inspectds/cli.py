@@ -255,6 +255,12 @@ def inspect_dataset(
     #dataset_type: DATASET_TYPE = typer.Option(default=DATASET_TYPE.AUTO.value, help="The dataset type. If 'auto', then it gets inferred from PATH"),
     dataset_type: DATASET_TYPE = typer.Option(default="auto", help="The dataset type. If 'auto', then it gets inferred from PATH"),
     mask_and_scale: bool = typer.Option(False, help="Whether to mask and scale the dataset"),
+    decode_timedelta: bool | None = typer.Option(
+        None,
+        "--decode-timedelta/--no-decode-timedelta",
+        "--decode_timedelta/--no-decode_timedelta",
+        help="Decode durations as timedeltas. By default, follow xarray's behavior.",
+    ),
     dimensions: bool = typer.Option(default=True, help="Whether to include 'Dimensions' in the output"),
     coordinates: bool = typer.Option(default=True, help="Whether to include 'Coordinates' in the output"),
     variables: bool = typer.Option(default=True, help="Whether to include 'Variables' in the output"),
@@ -278,6 +284,7 @@ def inspect_dataset(
     default_open_kwargs = {
         "filename_or_obj": filename_or_obj,
         "mask_and_scale": mask_and_scale,
+        "decode_timedelta": decode_timedelta,
     }
     dataset_type_open_kwargs = get_kwargs(dataset_type=dataset_type)
     open_kwargs: abc.Mapping[str, Any] = default_open_kwargs | dataset_type_open_kwargs

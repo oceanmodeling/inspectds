@@ -114,8 +114,13 @@ Data variables:
 
 ### GRIB
 
+Use `--decode-timedelta` to display durations such as the forecast `step` as
+timedeltas, or `--no-decode-timedelta` to keep the encoded numbers. Omitting
+both flags leaves the choice to xarray. The `--decode_timedelta` and
+`--no-decode_timedelta` spellings also work.
+
 ```
-$ inspectds tests/data/example.grib
+$ inspectds --decode-timedelta tests/data/example.grib
 
 Dimensions: (number: 2, time: 3, isobaricInhPa: 2, latitude: 3, longitude: 4)
 Coordinates:
@@ -157,6 +162,7 @@ $ inspectds --help
 ╭─ Options ──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╮
 │ --dataset-type                        [auto|netcdf|zarr|tiff|grib|selafin]  The dataset type. If 'auto', then it gets inferred from PATH [default: auto]               │
 │ --mask-and-scale         --no-mask-and-scale                                Whether to mask and scale the dataset [default: no-mask-and-scale]                         │
+│ --decode-timedelta       --no-decode-timedelta                              Decode durations as timedeltas. By default, follow xarray's behavior.                      │
 │ --dimensions             --no-dimensions                                    Whether to include 'Dimensions' in the output [default: dimensions]                        │
 │ --coordinates            --no-coordinates                                   Whether to include 'Coordinates' in the output [default: coordinates]                      │
 │ --variables              --no-variables                                     Whether to include 'Variables' in the output [default: variables]                          │
