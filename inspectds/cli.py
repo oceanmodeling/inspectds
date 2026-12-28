@@ -252,6 +252,7 @@ app = typer.Typer(
 @app.command(no_args_is_help=True)
 def inspect_dataset(
     path: Path = typer.Argument(dir_okay=True, file_okay=True, exists=True, readable=True, help="The path to the dataset"),
+    variable_names: list[str] | None = typer.Argument(None, metavar="[VARIABLE]...", help="Data variables to read with --load. Without names, --load reads all data."),
     #dataset_type: DATASET_TYPE = typer.Option(default=DATASET_TYPE.AUTO.value, help="The dataset type. If 'auto', then it gets inferred from PATH"),
     dataset_type: DATASET_TYPE = typer.Option(default="auto", help="The dataset type. If 'auto', then it gets inferred from PATH"),
     mask_and_scale: bool = typer.Option(False, help="Whether to mask and scale the dataset"),
@@ -265,6 +266,9 @@ def inspect_dataset(
     version: bool = typer.Option(False, "--version", help="Display the version", callback=version_callback, is_eager=True),
 ) -> int:  # fmt: skip
     import xarray as xr
+
+    if variable_names and not load:
+        raise typer.BadParameter("Variable names require --load", param_hint="VARIABLE")
 
     if dataset_type == DATASET_TYPE.AUTO:
         dataset_type = infer_dataset_type(path)
@@ -304,11 +308,18 @@ def inspect_dataset(
                 break
 
         with ds:
+            for name in variable_names or ():
+                if name not in ds.data_vars:
+                    raise typer.BadParameter(f"Unknown variable: {name}", param_hint="VARIABLE")
+
             # Make sure that all the coordinates are loaded
             for coord in ds.coords:
                 ds[coord].load()
 
-            if load:
+            if variable_names:
+                for name in dict.fromkeys(variable_names):
+                    ds.variables[name].load()
+            elif load:
                 ds.load()
 
             if full:
