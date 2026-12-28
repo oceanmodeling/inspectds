@@ -121,6 +121,27 @@ def test_cli(path: pathlib.Path) -> None:
     assert "attributes" not in result.stdout
 
 
+@pytest.mark.parametrize(
+    ("options", "decode"),
+    [
+        ([], None),
+        (["--decode-timedelta"], True),
+        (["--no-decode-timedelta"], False),
+        (["--decode_timedelta"], True),
+        (["--no-decode_timedelta"], False),
+    ],
+)
+def test_decode_timedelta(tmp_path: pathlib.Path, options: list[str], decode: bool | None) -> None:
+    path = tmp_path / "forecast.nc"
+    xr.Dataset(coords={"step": ("step", [0, 6], {"units": "hours"})}).to_netcdf(path, engine="netcdf4")
+
+    result = runner.invoke(app, [str(path), "--variable-attributes", *options])
+
+    assert result.exit_code == 0
+    with xr.open_dataset(path, engine="netcdf4", decode_timedelta=decode) as ds:
+        assert f"{ds.step.dtype} step(step)" in result.stdout
+
+
 def test_geotiff_is_closed(tmp_path: pathlib.Path, recwarn: pytest.WarningsRecorder) -> None:
     import rasterio
     from rasterio.transform import from_origin
