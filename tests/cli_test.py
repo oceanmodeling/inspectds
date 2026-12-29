@@ -119,6 +119,39 @@ def test_cli(path: pathlib.Path) -> None:
     assert result.exit_code == 0
     assert "Dimensions" in result.stdout
     assert "attributes" not in result.stdout
+    assert "Chunks:" not in result.stdout
+
+
+def test_netcdf_chunks(tmp_path: pathlib.Path) -> None:
+    path = tmp_path / "chunked.nc"
+    ds = xr.Dataset(
+        data_vars={
+            "var10": ("x", np.arange(5)),
+            "var2": (("y", "x"), np.zeros((3, 5))),
+        },
+    )
+    ds.to_netcdf(
+        path,
+        engine="netcdf4",
+        encoding={"var10": {"contiguous": True}, "var2": {"chunksizes": (2, 4)}},
+    )
+
+    result = runner.invoke(
+        app, [str(path), "--chunks", "--no-dimensions", "--no-coordinates", "--no-variables"]
+    )
+
+    assert result.exit_code == 0
+    assert result.stdout.splitlines() == ["Chunks:", "\tvar2(y, x): (2, 4)", "\tvar10(x): contiguous"]
+
+
+@pytest.mark.parametrize("option", ["--chunks", "--full"])
+def test_zarr_chunks(option: str) -> None:
+    result = runner.invoke(app, ["tests/data/store.zarr", option])
+
+    assert result.exit_code == 0
+    assert "Chunks:" in result.stdout
+    assert "aaa(lon, lat, time): (36, 19, 12)" in result.stdout
+    assert "lat(lat): (19,)" in result.stdout
 
 
 def test_geotiff_is_closed(tmp_path: pathlib.Path, recwarn: pytest.WarningsRecorder) -> None:
