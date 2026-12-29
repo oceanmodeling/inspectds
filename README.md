@@ -81,6 +81,23 @@ Data variables:
     aaa      (lon, lat, time) int64 ...
 ```
 
+### Storage chunks
+
+Use `--chunks` or `--full` to show each variable's on-disk chunk shape in
+dimension order. This works without loading the data variables. A variable
+is marked `contiguous` when the backend reports contiguous storage and
+`unknown` when no layout is available.
+
+```
+$ inspectds --chunks --no-dimensions --no-coordinates --no-variables tests/data/store.zarr
+
+Chunks:
+	aaa(lon, lat, time): (36, 19, 12)
+	lat(lat): (19,)
+	lon(lon): (36,)
+	time(time): (12,)
+```
+
 ### Icechunk
 
 A directory that is an [icechunk](https://icechunk.io) repository is detected
@@ -160,6 +177,7 @@ $ inspectds --help
 │ --dimensions             --no-dimensions                                    Whether to include 'Dimensions' in the output [default: dimensions]                        │
 │ --coordinates            --no-coordinates                                   Whether to include 'Coordinates' in the output [default: coordinates]                      │
 │ --variables              --no-variables                                     Whether to include 'Variables' in the output [default: variables]                          │
+│ --chunks                 --no-chunks                                        Show storage chunk sizes for each variable and coordinate [default: no-chunks]             │
 │ --variable-attributes    --no-variable-attributes                           Whether to include the variable attributes in the output [default: no-variable-attributes] │
 │ --global-attributes      --no-global-attributes                             Whether to include the global attributes in the output [default: no-global-attributes]     │
 │ --full                   --no-full                                          Display full output. Overrides any other option [default: no-full]                         │

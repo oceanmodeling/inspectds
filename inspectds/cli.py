@@ -90,6 +90,21 @@ def echo_coordinates(ds: xarray.Dataset) -> None:
     typer.echo("\n".join(lines))
 
 
+def echo_chunks(ds: xarray.Dataset) -> None:
+    lines = ["Chunks:"]
+    for name in sorted_names(ds.variables):
+        var = ds.variables[name]
+        # Storage chunks survive loading, unlike the in-memory Dask chunks.
+        sizes = var.encoding.get("chunksizes", var.encoding.get("chunks"))
+        if sizes is not None:
+            layout = str(tuple(sizes))
+        else:
+            layout = "contiguous" if var.encoding.get("contiguous") else "unknown"
+        dims = ", ".join(map(str, var.dims))
+        lines.append(f"\t{name}({dims}): {layout}")
+    typer.echo("\n".join(lines))
+
+
 def echo_global_attributes(ds: xarray.Dataset) -> None:
     lines = []
     lines.append("Global attributes:")
@@ -105,6 +120,7 @@ def echo_dataset(
     variables: bool,
     variable_attributes: bool,
     global_attributes: bool,
+    chunks: bool = False,
 ) -> None:
     if dimensions:
         dimensions_text = ", ".join(f"{key}: {ds.sizes[key]}" for key in sorted_names(ds.sizes))
@@ -114,6 +130,8 @@ def echo_dataset(
     if variables:
         data_var_names = sorted_names(ds.data_vars)
         typer.echo(ds[data_var_names].data_vars)
+    if chunks:
+        echo_chunks(ds)
     if variable_attributes:
         echo_variable_attributes(ds)
     if global_attributes:
@@ -258,6 +276,7 @@ def inspect_dataset(
     dimensions: bool = typer.Option(default=True, help="Whether to include 'Dimensions' in the output"),
     coordinates: bool = typer.Option(default=True, help="Whether to include 'Coordinates' in the output"),
     variables: bool = typer.Option(default=True, help="Whether to include 'Variables' in the output"),
+    chunks: bool = typer.Option(default=False, help="Show storage chunk sizes for each variable and coordinate"),
     variable_attributes: bool = typer.Option(default=False, help="Whether to include the variable attributes in the output"),
     global_attributes: bool = typer.Option(default=False, help="Whether to include the global attributes in the output"),
     full: bool = typer.Option(default=False, help="Display full output. Overrides any other option"),
@@ -312,13 +331,15 @@ def inspect_dataset(
                 ds.load()
 
             if full:
-                dimensions = coordinates = variables = variable_attributes = global_attributes = True
+                dimensions = coordinates = variables = chunks = True
+                variable_attributes = global_attributes = True
 
             echo_dataset(
                 ds=ds,
                 dimensions=dimensions,
                 coordinates=coordinates,
                 variables=variables,
+                chunks=chunks,
                 variable_attributes=variable_attributes,
                 global_attributes=global_attributes,
             )
