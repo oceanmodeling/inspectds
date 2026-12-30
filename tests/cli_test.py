@@ -33,12 +33,13 @@ def _create_materialized_archive(archive: pathlib.Path) -> None:
 def _create_virtual_archive(archive: pathlib.Path, source_root: pathlib.Path) -> None:
     import icechunk as ic
     from obspec_utils.registry import ObjectStoreRegistry
-    from obstore.store import from_url
+    from obstore.store import LocalStore
     from virtualizarr import open_virtual_dataset
     from virtualizarr.parsers import HDFParser
 
     source_root.mkdir(parents=True, exist_ok=True)
-    prefix = f"file://{source_root}/"
+    # Keep drive letters and platform-specific separators out of virtual URLs.
+    prefix = f"file:///{source_root.name}/"
     nc = source_root / "data.nc"
     ds = xr.Dataset(
         data_vars={"temp": (("time", "lat"), np.arange(6.0).reshape(3, 2))},
@@ -59,8 +60,8 @@ def _create_virtual_archive(archive: pathlib.Path, source_root: pathlib.Path) ->
     )
     repo.save_config()
 
-    registry = ObjectStoreRegistry({prefix: from_url(prefix)})
-    vds = open_virtual_dataset(f"file://{nc}", registry=registry, parser=HDFParser())
+    registry = ObjectStoreRegistry({prefix: LocalStore(prefix=source_root.parent)})
+    vds = open_virtual_dataset(prefix + nc.name, registry=registry, parser=HDFParser())
     session = repo.writable_session("main")
     vds.vz.to_icechunk(session.store)
     session.commit("virtual data")
