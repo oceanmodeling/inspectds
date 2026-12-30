@@ -121,6 +121,97 @@ def test_cli(path: pathlib.Path) -> None:
     assert "attributes" not in result.stdout
 
 
+def test_multiple_files_are_combined_by_coordinate(tmp_path: pathlib.Path) -> None:
+    pytest.importorskip("dask.array")
+    paths = []
+    for start in (2, 0):
+        path = tmp_path / f"part-{start}.nc"
+        ds = xr.Dataset(
+            data_vars={"temp": ("time", [12, 14], {"scale_factor": 0.5})},
+            coords={"time": [start, start + 1]},
+            attrs={"title": "forecast"},
+        )
+        ds.to_netcdf(path)
+        paths.append(str(path))
+
+    result = runner.invoke(app, [*paths, "--mask-and-scale", "--load", "--full"])
+
+    assert result.exit_code == 0, result.output
+    assert "Dimensions: (time: 4)" in result.stdout
+    assert "0 1 2 3" in result.stdout
+    assert "6.0 7.0 6.0 7.0" in result.stdout
+    assert ":title = forecast" in result.stdout
+
+
+def test_multiple_zarr_stores_are_lazy(tmp_path: pathlib.Path) -> None:
+    pytest.importorskip("dask.array")
+    stores = []
+    for time in (0, 1):
+        store = tmp_path / f"{time}.zarr"
+        ds = xr.Dataset({"temp": ("time", [time])}, coords={"time": [time]})
+        ds.to_zarr(store, consolidated=False)
+        stores.append(str(store))
+
+    result = runner.invoke(app, [*stores, "--no-coordinates"])
+    assert result.exit_code == 0, result.output
+    assert "Dimensions: (time: 2)" in result.stdout
+    assert "Coordinates:" not in result.stdout
+    assert "dask.array" in result.stdout
+
+
+def test_scalar_conflict_only_drops_the_variable_in_the_affected_file(tmp_path: pathlib.Path) -> None:
+    pytest.importorskip("dask.array")
+    from netCDF4 import Dataset
+
+    first, second = tmp_path / "first.nc", tmp_path / "second.nc"
+    with Dataset(first, "w") as nc:
+        nc.createDimension("time", 1)
+        nc.createDimension("x", 2)
+        nc.createVariable("time", "i4", ("time",))[:] = [0]
+        nc.createVariable("x", "i4", ())[:] = 0
+        nc.createVariable("temp", "i4", ("time", "x"))[:] = [[2, 3]]
+    xr.Dataset({"temp": (("time", "x"), [[4, 5]])}, coords={"time": [1], "x": [10, 20]}).to_netcdf(second)
+
+    with pytest.warns(RuntimeWarning, match="Dropping scalar variable: x"):
+        result = runner.invoke(app, [str(first), str(second)])
+    assert result.exit_code == 0, result.output
+    assert "10 20" in result.stdout
+
+
+def test_mixed_dataset_types_are_rejected() -> None:
+    result = runner.invoke(app, ["tests/data/example_1.nc", "tests/data/store.zarr"])
+    assert result.exit_code != 0
+    assert "same dataset type" in result.output
+
+
+def test_multiple_files_close_earlier_inputs_on_error(
+    tmp_path: pathlib.Path, recwarn: pytest.WarningsRecorder
+) -> None:
+    pytest.importorskip("dask.array")
+    first = tmp_path / "first.nc"
+    xr.Dataset(coords={"time": [1]}).to_netcdf(first)
+    broken = tmp_path / "broken.nc"
+    broken.write_text("invalid")
+
+    with xr.set_options(warn_for_unclosed_files=True):
+        result = runner.invoke(app, [str(first), str(broken)])
+        assert result.exit_code == 33
+        assert "Couldn't open netcdf dataset" in result.stdout
+        del result
+        gc.collect()
+
+    assert not any(first.name in str(w.message) and "not already closed" in str(w.message) for w in recwarn)
+
+
+def test_only_multiple_files_require_dask(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr("inspectds.cli.IS_DASK_AVAILABLE", False)
+    path = "tests/data/example_1.nc"
+    assert runner.invoke(app, [path]).exit_code == 0
+    result = runner.invoke(app, [path, "tests/data/bears.nc"])
+    assert result.exit_code != 0
+    assert "inspectds[multi]" in result.output
+
+
 def test_geotiff_is_closed(tmp_path: pathlib.Path, recwarn: pytest.WarningsRecorder) -> None:
     import rasterio
     from rasterio.transform import from_origin

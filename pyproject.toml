@@ -34,7 +34,8 @@ inspectds = "inspectds.cli:app"
 grib = ["cfgrib>=0.9"]
 selafin = ["xarray-selafin"]
 icechunk = ["icechunk"]
-all = ["cfgrib>=0.9", "xarray-selafin", "icechunk"]
+multi = ["dask[array]"]
+all = ["cfgrib>=0.9", "xarray-selafin", "icechunk", "dask[array]"]
 
 [dependency-groups]
 dev = [
