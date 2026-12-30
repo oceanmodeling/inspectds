@@ -7,6 +7,8 @@ import os
 import re
 import warnings
 from collections import abc
+from contextlib import contextmanager
+from contextlib import ExitStack
 from pathlib import Path
 from typing import Any
 from typing import TYPE_CHECKING
@@ -19,6 +21,7 @@ if TYPE_CHECKING:
 IS_GRIB_AVAILABLE = bool(importlib.util.find_spec("cfgrib"))
 IS_SELAFIN_AVAILABLE = bool(importlib.util.find_spec("xarray_selafin"))
 IS_ICECHUNK_AVAILABLE = bool(importlib.util.find_spec("icechunk"))
+IS_DASK_AVAILABLE = bool(importlib.util.find_spec("dask"))
 
 
 def natural_sort_key(name: abc.Hashable) -> tuple[str | int, ...]:
@@ -235,6 +238,64 @@ def get_filename_or_obj(path: Path, dataset_type: DATASET_TYPE) -> Any:
     return path
 
 
+def _open_source(source: Any, **kwargs: Any) -> xarray.Dataset:
+    import xarray as xr
+
+    # Some NetCDF files have a scalar variable with the same name as a dimension.
+    # https://github.com/pydata/xarray/issues/1709#issuecomment-343714896
+    drop_variables: list[str] = []
+    while True:
+        try:
+            # Even an empty drop list makes rioxarray lose the close callback.
+            return xr.open_dataset(source, **kwargs, drop_variables=drop_variables or None)
+        except Exception as exc:
+            match = re.search(r"'([^']+)' already exists as a scalar variable", str(exc))
+            if not match or match[1] in drop_variables:
+                raise
+            drop_variables.append(match[1])
+            warnings.warn(f"Dropping scalar variable: {match[1]}", RuntimeWarning)
+
+
+@contextmanager
+def open_dataset(
+    paths: list[Path], dataset_type: DATASET_TYPE, mask_and_scale: bool
+) -> abc.Iterator[xarray.Dataset]:
+    import xarray as xr
+
+    if dataset_type == DATASET_TYPE.AUTO:
+        dataset_type = infer_dataset_type(paths[0])
+        if any(infer_dataset_type(path) != dataset_type for path in paths[1:]):
+            raise typer.BadParameter("All paths must have the same dataset type.")
+
+    kwargs = {"mask_and_scale": mask_and_scale, **get_kwargs(dataset_type)}
+    if len(paths) > 1:
+        if not IS_DASK_AVAILABLE:
+            typer.echo("Multiple files require Dask. Please install 'inspectds[multi]'.")
+            raise typer.Exit(code=1)
+        kwargs["chunks"] = {}
+
+    # Use open_mfdataset's coordinate-based combination, but close each input
+    # even if a later file fails to open. Scalar-variable retries are per file.
+    with ExitStack() as stack:
+        try:
+            datasets = []
+            for path in paths:
+                source = get_filename_or_obj(path, dataset_type)
+                if not isinstance(source, Path):
+                    stack.callback(source.close)
+                datasets.append(stack.enter_context(_open_source(source, **kwargs)))
+            ds = (
+                datasets[0]
+                if len(datasets) == 1
+                else xr.combine_by_coords(datasets, combine_attrs="override")
+            )
+        except Exception as exc:
+            typer.echo(f"Couldn't open {dataset_type.value} dataset: {exc}")
+            raise typer.Exit(code=33) from exc
+        assert isinstance(ds, xr.Dataset)
+        yield ds
+
+
 def version_callback(value: bool) -> None:
     if value:
         version = importlib.metadata.version("inspectds")
@@ -251,8 +312,7 @@ app = typer.Typer(
 
 @app.command(no_args_is_help=True)
 def inspect_dataset(
-    path: Path = typer.Argument(dir_okay=True, file_okay=True, exists=True, readable=True, help="The path to the dataset"),
-    #dataset_type: DATASET_TYPE = typer.Option(default=DATASET_TYPE.AUTO.value, help="The dataset type. If 'auto', then it gets inferred from PATH"),
+    paths: list[Path] = typer.Argument(dir_okay=True, file_okay=True, exists=True, readable=True, help="One or more paths. Multiple datasets are combined by coordinates."),
     dataset_type: DATASET_TYPE = typer.Option(default="auto", help="The dataset type. If 'auto', then it gets inferred from PATH"),
     mask_and_scale: bool = typer.Option(False, help="Whether to mask and scale the dataset"),
     dimensions: bool = typer.Option(default=True, help="Whether to include 'Dimensions' in the output"),
@@ -264,23 +324,6 @@ def inspect_dataset(
     load: bool = typer.Option(default=False, help="Load the data from disk. Only use on small datasets"),
     version: bool = typer.Option(False, "--version", help="Display the version", callback=version_callback, is_eager=True),
 ) -> int:  # fmt: skip
-    import xarray as xr
-
-    if dataset_type == DATASET_TYPE.AUTO:
-        dataset_type = infer_dataset_type(path)
-
-    # Some netcdf files are not compatible with Xarray
-    # More specifically you can't have a dimension as a variable too.
-    # https://github.com/pydata/xarray/issues/1709#issuecomment-343714896
-    # When we find such variables we drop them:
-    drop_variables: list[str] = []
-    filename_or_obj = get_filename_or_obj(path=path, dataset_type=dataset_type)
-    default_open_kwargs = {
-        "filename_or_obj": filename_or_obj,
-        "mask_and_scale": mask_and_scale,
-    }
-    dataset_type_open_kwargs = get_kwargs(dataset_type=dataset_type)
-    open_kwargs: abc.Mapping[str, Any] = default_open_kwargs | dataset_type_open_kwargs
     # Zarr v3 stores that use numcodecs codecs (e.g. blosc/zlib-compressed data, or
     # virtualizarr-backed icechunk archives) emit a ZarrUserWarning on open/read. It
     # is irrelevant when only inspecting metadata, so silence it.
@@ -288,22 +331,7 @@ def inspect_dataset(
         warnings.filterwarnings(
             "ignore", message="Numcodecs codecs are not in the Zarr version 3 specification"
         )
-        while True:
-            try:
-                # Even an empty drop list makes rioxarray lose the close callback.
-                ds = xr.open_dataset(**open_kwargs, drop_variables=drop_variables or None)
-            except Exception as exc:
-                if "already exists as a scalar variable" in str(exc):
-                    to_be_dropped = str(exc).split("'")[-2]
-                    drop_variables.append(to_be_dropped)
-                    warnings.warn(f"Dropping scalar variable: {to_be_dropped}", RuntimeWarning)
-                else:
-                    typer.echo(f"Couldn't open {dataset_type.value} dataset: {str(exc)}")
-                    raise typer.Exit(code=33)
-            else:
-                break
-
-        with ds:
+        with open_dataset(paths, dataset_type, mask_and_scale) as ds:
             # Make sure that all the coordinates are loaded
             for coord in ds.coords:
                 ds[coord].load()

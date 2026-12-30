@@ -30,12 +30,13 @@ The recommended way of installation is [pipx](https://github.com/pypa/pipx):
 pipx install inspectds
 ```
 
-or if you want support for GRIB, SELAFIN, icechunk or all of them:
+For GRIB, SELAFIN, icechunk or multi-file support, choose the corresponding extra.
 
 ```
 pipx install 'inspectds[grib]'
 pipx install 'inspectds[selafin]'
 pipx install 'inspectds[icechunk]'
+pipx install 'inspectds[multi]'
 pipx install 'inspectds[all]'
 ```
 
@@ -66,6 +67,23 @@ Data variables:
     temp     (time, level, lat, lon) float32 ...
     rh       (time, lat, lon) float32 ...
 ```
+
+### Multiple files
+
+Pass several paths to inspect a single dataset split across files of the same
+format. For example, to inspect two months of observations together, run
+
+```
+$ inspectds january.nc february.nc
+```
+
+Xarray combines the inputs by coordinate values, so the files can be passed
+in either order. The coordinates must identify how the files fit together.
+Global attributes come from the first input. As with a single file, use
+`--load` only when the combined data fits in memory.
+
+Multi-file inspection requires Dask. For an existing pipx installation, run
+`pipx inject inspectds 'dask[array]'`.
 
 ### Zarr
 
@@ -149,10 +167,10 @@ Data variables:
 ```
 $ inspectds --help
 
- Usage: inspectds [OPTIONS] PATH
+ Usage: inspectds [OPTIONS] PATH...
 
 ╭─ Arguments ────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╮
-│ *    path      PATH  The path to the dataset [required]                                                                                                                │
+│ *    paths     PATH...  One or more paths. Multiple datasets are combined by coordinates. [required]                                                                   │
 ╰────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╯
 ╭─ Options ──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╮
 │ --dataset-type                        [auto|netcdf|zarr|tiff|grib|selafin]  The dataset type. If 'auto', then it gets inferred from PATH [default: auto]               │
